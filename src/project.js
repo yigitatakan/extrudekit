@@ -1,4 +1,5 @@
 import { initial, plan, section } from './geometry.js'
+import { railMetric, fitTypes, fitOf, defaults, metricTypes } from './fasteners.js'
 import { catalog } from './catalog.js'
 import { models, stl, layout, threeMF } from './export.js'
 import { zipSync, strToU8 } from 'fflate'
@@ -15,13 +16,18 @@ export function make(id, old = initial) {
     chamber: +(d.p * 0.605).toFixed(3),
   }
   for (const key of ['x', 'y', 'z', 'margin', 'axis', 'gap', 'depth', 'mode']) s[key] = old[key]
+  if (s.gap < 0.05) s.gap = 0.2
   if (d.hardware) {
+    if (d.adjustable) s.boltLength = 20
+    if (d.metric || fitOf(d.code))
+      s.gap = d.code === 'hexnut' ? defaults(d.metric) : d.code === 'lock' ? 0.15 : 0.2
     s.axis = 'z'
     s.length = plan(s).shape.length
   }
   return s
 }
 export function label(d, tr = false) {
+  if (d.metric) return (tr ? d.tr : d.en) + ' · M' + d.metric.d
   return d.hardware ? (tr ? d.tr : d.en) + ' · ' + d.slots[0] + ' mm' : d.h + ' × ' + d.w
 }
 export function validate(s) {
@@ -180,7 +186,7 @@ export function dxf(s) {
 }
 export function bom(items) {
   const rows = [
-    'part,code,slot_mm,quantity,unit_mm,sections_each,section_mm,connection,dowels_each,axis,print_max_mm',
+    'part,code,slot_mm,quantity,unit_mm,sections_each,section_mm,connection,dowels_each,axis,print_max_mm,metric,pitch_mm,reference,nominal_length_mm,radial_clearance_mm,diameter_interference_mm',
   ]
   items.forEach((s, i) => {
     const a = plan(s)
@@ -188,15 +194,21 @@ export function bom(items) {
       [
         i + 1,
         s.profile,
-        s.slot,
+        a.d.kind === 'metric' ? '' : s.slot,
         s.qty,
         a.hardware ? a.length : s.length,
         a.count,
         a.length.toFixed(5),
-        a.count > 1 ? s.mode : 'none',
+        a.count > 1 ? s.mode : fitOf(a.d.code) || (a.d.metric ? 'threaded' : 'none'),
         a.pins,
         s.axis.toUpperCase(),
         (a.length + a.extra).toFixed(5),
+        a.d.metric ? 'M' + a.d.metric.d : '',
+        a.d.metric?.pitch ?? '',
+        metricTypes[a.d.code]?.[2] ?? '',
+        s.boltLength ?? a.shape.shaft ?? '',
+        ['hexnut', 'catch'].includes(a.d.code) ? s.gap : '',
+        a.d.code === 'lock' ? +(0.4 - 2 * s.gap).toFixed(3) : '',
       ].join(','),
     )
   })
@@ -249,8 +261,42 @@ export function plates(project) {
   return zipSync(entries, { level: 0 })
 }
 
+export function pair(slot, fit, prior = initial, gap, qty = 12) {
+  const [, , male, female] = fitTypes[fit]
+  const result = [
+    male + '-' + slot,
+    fit === 'threaded' ? 'hexnut-M' + railMetric[slot] : female + '-' + slot,
+  ].map((id) => make(id, prior))
+  if (gap != null) result[1].gap = gap
+  return result.map((s) => validate({ ...s, qty }))
+}
+export function pairAt(items, idx) {
+  const code = catalog[items[idx].profile].code,
+    fit = fitOf(code)
+  if (!fit) return
+  const i = idx - (fitTypes[fit][3] === code ? 1 : 0)
+  const a = items[i],
+    b = items[i + 1]
+  if (
+    a &&
+    b &&
+    a.slot === b.slot &&
+    a.qty === b.qty &&
+    catalog[a.profile].code === fitTypes[fit][2] &&
+    catalog[b.profile].code === fitTypes[fit][3]
+  )
+    return { i, fit, slot: a.slot, gap: b.gap }
+}
+export function fitSample(slot, fit, prior, gap) {
+  const p = catalog['L-' + slot].p
+  return [
+    validate({ ...make(String(p) + p, prior), slot, length: 2 * p, gap: 0.2 }),
+    validate({ ...make('L-' + slot, prior), gap: 0.2 }),
+    ...pair(slot, fit, prior, gap, 1),
+  ]
+}
 // Two full-width rails enclose two inner rails. Each corner plate takes three pins.
-export function frame(width, height, pitch, prior = initial) {
+export function frame(width, height, pitch, prior = initial, fit = 'threaded', gap) {
   const slot = { 20: 6, 30: 8, 40: 10 }[pitch]
   if (!slot || ![width, height].every((v) => Number.isFinite(v) && v >= pitch * 4 && v <= 5000))
     throw Error('Frame dimensions')
@@ -258,13 +304,13 @@ export function frame(width, height, pitch, prior = initial) {
     [String(pitch) + pitch, 2, width],
     [String(pitch) + pitch, 2, height - 2 * pitch],
     ['L-' + slot, 4],
-    ['stud-' + slot, 12],
-    ['lock-' + slot, 12],
-  ].map(([id, n, length]) => {
-    const part = make(id, prior)
-    part.qty = n
-    if (length) part.length = length
-    else part.gap = 0.2
-    return validate(part)
-  })
+  ]
+    .map(([id, n, length]) => {
+      const part = make(id, prior)
+      part.qty = n
+      if (length) part.length = length
+      else part.gap = 0.2
+      return validate(part)
+    })
+    .concat(pair(slot, fit, prior, gap))
 }

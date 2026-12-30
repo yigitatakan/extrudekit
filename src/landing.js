@@ -1,3 +1,4 @@
+import { metricTypes } from './fasteners.js'
 import { entries, groups, catalog } from './catalog.js'
 import { make, label } from './project.js'
 import { plan } from './geometry.js'
@@ -17,9 +18,11 @@ export function card(d, tr) {
     '</div><span>' +
     label(d, tr) +
     '</span><small>' +
-    (d.hardware
-      ? groups[d.kind][+tr]
-      : (d.kind === 'sigma' ? 'T' : groups[d.kind][+tr]) + ' · ' + d.slots.join(' / ') + ' mm') +
+    (d.metric
+      ? (metricTypes[d.code]?.[2] ?? (tr ? 'Kanal ' : 'Slot ') + s.slot) + ' · P ' + d.metric.pitch
+      : d.hardware
+        ? groups[d.kind][+tr]
+        : (d.kind === 'sigma' ? 'T' : groups[d.kind][+tr]) + ' · ' + d.slots.join(' / ') + ' mm') +
     '</small></button>'
   )
 }
@@ -51,7 +54,7 @@ export function landing(tr) {
    .join('')}</div></div>
  <section class="wrap homeSection" id="library"><div class="eyebrow">01 / ${t('LIBRARY', 'KÜTÜPHANE')}</div>
  <div class="titleRow"><h2>${t('From rails to fasteners', 'Profilden bağlantı elemanına')}</h2><a href="#catalog">${t('All parts', 'Tüm parçalar')} (${entries.length}) ${icon('arrow-right')}</a></div>
- <div class="featured">${['2020', '2040', '3030', '4080', '9090', 'T-6', 'L-6', 'stud-6'].map((id) => card(catalog[id], tr)).join('')}</div>
+ <div class="featured">${['2020', '2040', '3030', '4080', '9090', 'T-6', 'L-6', 'cap-M5'].map((id) => card(catalog[id], tr)).join('')}</div>
  <div class="links">${[...new Set(entries.filter((d) => d.kind === 'sigma').map((d) => d.h))].map((h) => '<a data-family="' + h + '" href="' + (tr ? '/tr' : '') + '/profiles/' + h + '/">' + h + ' mm</a>').join('')}</div>
  </section>
  <section class="workflow" id="process"><div class="wrap homeSection"><div class="eyebrow">02 / ${t('WORKFLOW', 'İŞ AKIŞI')}</div><h2>${t('One metre on a 270 mm printer', '270 mm yazıcıda bir metre profil')}</h2><div class="steps">${[

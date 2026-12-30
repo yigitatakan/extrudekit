@@ -49,7 +49,7 @@ function raster(ctx, width, height, objects, project, s, a, tint, res) {
         [u, v, w] = pts[j],
         [l, b, c] = pts[k]
       const det = (u - x) * (b - y) - (l - x) * (v - y)
-      if (det < 0.00001) continue
+      if ((a.hardware ? -det : det) < 0.00001) continue
       const x0 = Math.max(0, Math.floor(Math.min(x, u, l))),
         x1 = Math.min(W - 1, Math.ceil(Math.max(x, u, l)))
       const y0 = Math.max(0, Math.floor(Math.min(y, v, b))),
@@ -73,7 +73,8 @@ function raster(ctx, width, height, objects, project, s, a, tint, res) {
         const edge = Math.min(a.w / 2 - Math.abs(xx), a.h / 2 - Math.abs(yy)) / a.k
         const t = zz / a.length
         let val
-        if (male) val = 163 + ny * 55 - nx * 19 - nz * 22
+        if (a.hardware) val = 140 + ny * 62 + nx * 14 - nz * 52 + 22 * Math.abs(nz)
+        else if (male) val = 163 + ny * 55 - nx * 19 - nz * 22
         else if (Math.abs(nz) > 0.999) {
           val = zz === 0 || Math.abs(zz - a.length) < 0.00001 ? 195 + (yy / a.h) * 38 - (xx / a.w) * 20 : 71
         } else if (
@@ -144,8 +145,17 @@ export function viewer() {
   let objects = [],
     span
   function reset() {
-    yaw = view === 'joint' ? 2.06 : 0.44
-    pitch = view === 'joint' ? 0.435 : 0.208
+    yaw =
+      view === 'joint'
+        ? 2.06
+        : a?.hardware
+          ? ['tbolt', 'clip', 'stud'].includes(a.d.code)
+            ? 2.03
+            : a.d.adjustable
+              ? 1.12
+              : 0.68
+          : 0.44
+    pitch = view === 'joint' ? 0.435 : a?.hardware ? 0.36 : 0.208
     roll = view === 'joint' ? 0.12 : -0.24
     zoom = 1
     queue()
@@ -214,8 +224,8 @@ export function viewer() {
       svg += `<g transform="translate(${cx} ${cy}) scale(${scale} ${-scale})">${diagram(s, a, '#414e66')}</g>`
       if (show)
         svg +=
-          dimension([left, top], [right, top], -30, a.w + ' mm', 'profile') +
-          dimension([right, top], [right, btm], -32, a.h + ' mm', 'profile') +
+          dimension([left, top], [right, top], -30, fmt(a.w) + ' mm', a.hardware ? 'fixed' : 'profile') +
+          dimension([right, top], [right, btm], -32, fmt(a.h) + ' mm', a.hardware ? 'fixed' : 'profile') +
           (a.hardware || s.closed?.includes(0)
             ? ''
             : dimension(
@@ -229,8 +239,10 @@ export function viewer() {
       $('axisView').innerHTML = ''
       return
     }
-    const dist = Math.max(span, a.w, a.h) * (view === 'joint' ? 2.4 : 1.13)
+    const dist = Math.max(span, a.w, a.h) * (view === 'joint' ? 2.4 : a.hardware ? 3.6 : 1.13)
     function raw(x, y, z) {
+      // The camera looks along +Z. Preserve the handedness of the helix in the preview.
+      if (a.hardware) x = -x
       let X = x * cos(roll) - y * sin(roll),
         Y = x * sin(roll) + y * cos(roll)
       const r = X * cos(yaw) + z * sin(yaw),

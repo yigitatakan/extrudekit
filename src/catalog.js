@@ -45,6 +45,7 @@ export const series = [
   [160, 160, 4, 4, 10],
   [180, 180, 4, 4, 10],
 ]
+import { metric, metricTypes, railPitch, railMetric, fastenerShape } from './fasteners.js'
 export const groups = {
   sigma: ['T-slot profiles', 'Sigma profiller'],
   radius: ['Rounded profiles', 'Radyuslu profiller'],
@@ -53,6 +54,7 @@ export const groups = {
   face: ['Surface profiles', 'Yüzey profilleri'],
   rail: ['Slide tracks', 'Sürgü profilleri'],
   belt: ['Conveyor rails', 'Konveyör profilleri'],
+  metric: ['Metric bolts & nuts', 'Metrik cıvata ve somunlar'],
   nut: ['Slot nuts & keys', 'Kanal somunları ve kızaklar'],
   join: ['Accessories', 'Bağlantı aksesuarları'],
   angle: ['Corner brackets', 'Köşe bağlantıları'],
@@ -96,6 +98,8 @@ for (const [code, height, width, kind, slot] of [
 export const fittings = {
   nut: ['Slide-in nut blank', 'Kanal somunu gövdesi', 'nut'],
   key: ['T-slot key', 'Kanal kızağı', 'nut'],
+  clip: ['Snap T-pin', 'Tırnaklı T pim', 'join'],
+  catch: ['Snap washer', 'Tırnak bileziği', 'join'],
   stud: ['T-head push pin', 'T başlı geçme pim', 'join'],
   lock: ['Friction collar', 'Sıkı geçme bileziği', 'join'],
   stop: ['Slot cover', 'Kanal kapağı', 'join'],
@@ -117,8 +121,45 @@ for (const [code, [en, tr, kind]] of Object.entries(fittings)) {
     catalog[id] = { id, kind, p, slots: [slot], code, en, tr, n: 1, m: 1, hardware: true }
   }
 }
+for (const [b, p] of Object.entries(railPitch)) {
+  const id = 'tbolt-' + b
+  catalog[id] = {
+    id,
+    kind: 'join',
+    p,
+    slots: [+b],
+    code: 'tbolt',
+    en: 'T-bolt',
+    tr: 'T cıvata',
+    n: 1,
+    m: 1,
+    hardware: true,
+    metric: metric[railMetric[b]],
+  }
+}
+for (const m of Object.values(metric)) {
+  for (const [code, [en, tr]] of Object.entries(metricTypes)) {
+    const id = code + '-M' + m.d
+    const slot = Number(Object.keys(railMetric).find((b) => railMetric[b] === m.d)) || 0
+    catalog[id] = {
+      id,
+      kind: 'metric',
+      p: railPitch[slot] || 20,
+      slots: [slot],
+      code,
+      en,
+      tr,
+      n: 1,
+      m: 1,
+      hardware: true,
+      metric: m,
+      adjustable: code !== 'hexnut',
+    }
+  }
+}
 export const entries = Object.values(catalog)
-export function hardwareShape(d, gap) {
+export function hardwareShape(d, gap, size = 20) {
+  if (d.metric || ['clip', 'catch'].includes(d.code)) return fastenerShape(d, gap, size)
   const {
       p,
       code,

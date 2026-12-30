@@ -1,3 +1,4 @@
+import { metric, metricTypes, designation, fitTypes } from './fasteners.js'
 import { logo, icon, card } from './landing.js'
 import { groups, catalog, entries } from './catalog.js'
 import { make, label } from './project.js'
@@ -62,7 +63,17 @@ export function lib(tr, group, term) {
   const list = entries.filter(
     (d) =>
       (!group || d.kind === group) &&
-      [d.id, d.en, d.tr, ...groups[d.kind], d.h ? d.h + 'mm' : '', ...d.slots.map((x) => x + 'mm')]
+      [
+        d.id,
+        d.en,
+        d.tr,
+        d.metric ? 'M' + d.metric.d : '',
+        metricTypes[d.code]?.[2],
+        d.metric ? 'vida cıvata civata bolt screw' : '',
+        ...groups[d.kind],
+        d.h ? d.h + 'mm' : '',
+        ...d.slots.map((x) => x + 'mm'),
+      ]
         .filter(Boolean)
         .join(' ')
         .toLowerCase()
@@ -86,13 +97,109 @@ export function lib(tr, group, term) {
       .join('') || '<p class="hint">' + (tr ? 'Sonuç bulunamadı.' : 'No matches.') + '</p>'
   )
 }
-export function settings(s, tr) {
+function hardwareFields(s, d, tr, match) {
+  const t = (en, tu) => (tr ? tu : en),
+    m = d.metric,
+    c = d.code
+  let html = match
+    ? select(
+        'connection',
+        t('Change both parts', 'İki parçayı birlikte değiştir'),
+        Object.entries(fitTypes).map(([key, n]) => [key, n[+tr]]),
+        match.fit,
+      )
+    : ''
+  if (m) {
+    if (d.kind === 'metric' && !match) {
+      html +=
+        '<div class="row">' +
+        select(
+          'metricSize',
+          t('Thread', 'Diş'),
+          Object.values(metric).map((m) => [m.d, designation({ metric: m })]),
+          m.d,
+        ) +
+        (d.adjustable
+          ? select(
+              'metricHead',
+              t('Head', 'Baş tipi'),
+              ['hex', 'cap', 'flat'].map((k) => [k, metricTypes[k][+tr]]),
+              c,
+            )
+          : '') +
+        '</div>'
+    }
+    const ref = metricTypes[c]?.[2] ?? t('Custom T-head', 'Özel T baş')
+    const dims =
+      c === 'flat'
+        ? 'Ø ' + m.d * 2 + ' · 90° · ' + t('Key ', 'Alyan ') + m.flatDrive
+        : c === 'cap'
+          ? 'Ø ' + m.capDiameter + ' · ' + t('Key ', 'Alyan ') + m.drive
+          : c === 'tbolt'
+            ? t('Slot ', 'Kanal ') + s.slot + ' · L ' + plan(s).shape.shaft
+            : t('Across flats ', 'Anahtar ağzı ') + m.af
+    html += '<p class="hint"><b>' + ref + ' · ' + designation(d) + '</b><br>' + dims + ' mm</p>'
+    if (d.adjustable)
+      html += field(
+        'boltLength',
+        c === 'flat'
+          ? t('Length including head', 'Baş dahil boy')
+          : t('Length under head', 'Baş altı boyu'),
+        s.boltLength,
+      )
+    if (c === 'hexnut')
+      html += field('gap', t('Internal radial offset', 'İç diş radyal payı'), s.gap, 'mm', 0.05)
+    else if (!match)
+      html +=
+        '<button data-action="addNut" class="secondary">' +
+        icon('plus') +
+        t('Add matching nut', 'Eşleşen somun ekle') +
+        ' · M' +
+        m.d +
+        '</button>'
+    return (
+      html +
+      '<p class="hint">' +
+      t(
+        'Right-hand coarse thread. Test fit before use.',
+        'Sağ yönlü, kalın adımlı diş. Önce geçmeyi dene.',
+      ) +
+      '</p>'
+    )
+  }
+  if (c === 'lock')
+    return (
+      html +
+      field('interference', t('Diameter interference', 'Çapta sıkılık'), 0.4 - 2 * s.gap, 'mm', 0.05) +
+      '<p class="hint">' +
+      t('Positive values tighten the fit.', 'Pozitif değer geçmeyi sıkılaştırır.') +
+      '</p>'
+    )
+  if (c === 'catch')
+    return html + field('gap', t('Radial neck gap', 'Boyunda radyal boşluk'), s.gap, 'mm', 0.05)
+  if (c === 'clip')
+    return (
+      html +
+      '<p class="hint">' +
+      t('Press the washer past the two hooks.', 'Bileziği iki tırnağı geçene kadar bastır.') +
+      '</p>'
+    )
+  return (
+    html +
+    '<p class="hint">' +
+    s.slot +
+    t(' mm slot. Test fit first.', ' mm kanal. Önce geçmeyi dene.') +
+    (c === 'nut' ? t(' Unthreaded pilot hole.', ' Kılavuz deliği dişsizdir.') : '') +
+    '</p>' +
+    field('gap', t('Fit allowance', 'Geçme boşluğu'), s.gap, 'mm', 0.05)
+  )
+}
+export function settings(s, tr, match) {
   const t = (e, u) => (tr ? u : e),
     d = catalog[s.profile],
     f = field
   const unit = d.p / 20
   return `<section><div class="itemHead"><b>${label(d, tr)}</b><button title="${t('Duplicate', 'Çoğalt')}" data-action="duplicate">${icon('copy')}</button><button title="${t('Remove', 'Kaldır')}" data-action="remove">${icon('trash-2')}</button></div>
- ${d.hardware ? '<p class="hint">' + t('Prototype for a nominal ' + s.slot + ' mm slot. Verify the fit with a short print. Nuts have a plain pilot hole.', 'Nominal ' + s.slot + ' mm kanal için prototip. Kısa baskıyla dene. Somun deliği dişsizdir.') + '</p>' : ''}
  <div class="row">${d.hardware ? '' : f('length', t('Overall length', 'Toplam boy'), s.length)}${f('qty', t('Quantity', 'Adet'), s.qty, '×', 1)}</div>
  ${
    !d.hardware
@@ -107,13 +214,7 @@ export function settings(s, tr) {
        )}</div>
  ${s.custom ? `<div class="row">${f('opening', t('Mouth', 'Ağız'), s.slot)}${f('chamber', t('Cavity', 'İç genişlik'), s.chamber)}${f('lip', t('Lip', 'Dudak'), s.lip)}</div><p class="hint">${fmt(unit * 3.5)}–${fmt(unit * 8)} / ${fmt(Math.max(9 * unit, s.slot + 2 * unit))}–${fmt(unit * 12.1)} / ${fmt(1.2 * unit)}–${fmt(unit * 2.35)} mm</p>` : ''}
  ${d.kind === 'sigma' ? '<label>' + t('Closed faces', 'Kapalı yüzler') + '<div class="toggles">' + ['↓', '→', '↑', '←'].map((v, i) => '<button data-face="' + i + '" class="' + (s.closed.includes(i) ? 'active' : '') + '">' + v + '</button>').join('') + '</div></label>' : ''}`
-     : f(
-         'gap',
-         d.code === 'lock' ? t('Collar setting', 'Bilezik ayarı') : t('Fit allowance', 'Geçme boşluğu'),
-         s.gap,
-         'mm',
-         0.05,
-       )
+     : hardwareFields(s, d, tr, match)
  }
  </section>
  <section><h3>${icon('printer')}${t('Project build volume', 'Proje baskı alanı')}</h3>

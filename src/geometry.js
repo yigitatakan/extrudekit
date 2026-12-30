@@ -1,5 +1,6 @@
 import poly2tri from 'poly2tri'
 
+import { buildFastener } from './fasteners.js'
 import { catalog, entries, hardwareShape } from './catalog.js'
 export const profiles = Object.fromEntries(
   entries.filter((d) => !d.hardware).map((d) => [d.id, [d.p, d.n, ...d.slots]]),
@@ -27,7 +28,7 @@ export function plan(s) {
   if (!d || !['x', 'y', 'z'].includes(s.axis) || !Object.hasOwn(names, s.mode))
     return { error: 'Geçersiz profil veya yön.' }
   const { p, n, m, hardware } = d
-  const shape = hardware ? hardwareShape(d, s.gap) : d
+  const shape = hardware ? hardwareShape(d, s.gap, s.boltLength) : d
   const { w, h } = shape
   if (hardware) s = { ...s, length: shape.length, custom: false }
   if (!s.custom && !d.slots.includes(s.slot)) return { error: 'Kanal seri ile uyumsuz.' }
@@ -77,11 +78,15 @@ export function plan(s) {
     (s.axis !== 'z' && h > s.z - s.margin)
   )
     return { ...a, error: 'Kesit baskı alanına sığmıyor. Yönü veya kenar payını değiştirin.' }
+  if (d.adjustable && !(shape.shaft >= 3 * d.metric.pitch && (s.boltLength ?? 20) <= 80))
+    return { ...a, error: 'Cıvata boyu en az üç diş içermeli ve 80 mm’yi aşmamalı.' }
+  if (d.code === 'hexnut' && s.gap >= 0.49 * d.metric.pitch)
+    return { ...a, error: 'Diş boşluğu çok büyük.' }
   if (hardware && s.length > max) return { ...a, error: 'Aksesuar baskı alanına sığmıyor.' }
   const joint = s.length > max
-  if (!(s.gap >= 0.05 && s.gap <= 0.4 && s.depth >= 6 && s.depth <= 20))
+  if (!(s.gap >= (d.metric ? 0 : 0.05) && s.gap <= 0.4 && s.depth >= 6 && s.depth <= 20))
     return { ...a, error: 'Boşluk 0,05–0,40 mm, derinlik 6–20 mm olmalı.' }
-  if (s.mode === 'snap' && s.depth < 10)
+  if (!hardware && s.mode === 'snap' && s.depth < 10)
     return { ...a, error: 'Tırnaklı bağlantıda en az 10 mm derinlik seçin.' }
   const extra = joint && s.mode !== 'pin' ? s.depth : 0
   if (max <= extra) return { ...a, error: 'Bağlantı için baskı boyu yetersiz.' }
@@ -264,12 +269,28 @@ export function part(s, a, index) {
   const { outer, holes, bores, centers } = section(s, a)
   const solid = new Solid(),
     ring = (poly, z) => solid.loop(poly, z)
+  if (a.d.metric || ['clip', 'catch'].includes(a.d.code)) return buildFastener(solid, a, gap)
   const base = ring(outer, 0),
     end = ring(outer, a.hardware && a.d.code === 'stud' ? a.shape.headHeight : L)
   solid.side(base, end)
   const low = [],
     high = []
   for (const poly of holes) {
+    if (a.d.code === 'lock') {
+      const mouth = ring(
+        poly.map(([x, y]) => {
+          const scale = 1 + 0.32 / Math.hypot(x, y)
+          return [scale * x, scale * y]
+        }),
+        0,
+      )
+      const seat = ring(poly, 0.42)
+      low.push(mouth)
+      high.push(ring(poly, L))
+      solid.side(mouth, seat, true)
+      solid.side(seat, high.at(-1), true)
+      continue
+    }
     low.push(ring(poly, 0))
     high.push(ring(poly, L))
     solid.side(low.at(-1), high.at(-1), true)
@@ -278,12 +299,20 @@ export function part(s, a, index) {
     const { headHeight, stem } = a.shape
     const ledge = ring(outer, headHeight),
       root = ring(stem, headHeight),
-      tip = ring(stem, L)
+      chamfer = ring(stem, L - 0.45),
+      tip = ring(
+        stem.map(([x, y]) => {
+          const scale = 1 - 0.35 / Math.hypot(x, y)
+          return [scale * x, scale * y]
+        }),
+        L,
+      )
     solid.faces = []
     solid.side(base, ledge)
     solid.cap(base, [], true)
     solid.cap(ledge, [root])
-    solid.side(root, tip)
+    solid.side(root, chamfer)
+    solid.side(chamfer, tip)
     solid.cap(tip)
     return solid
   }

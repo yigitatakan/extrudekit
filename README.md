@@ -6,12 +6,30 @@ ExtrudeKit generates **3D-printable T-slot profiles and connectors** in the brow
 
 ## Try a complete project
 
-Open **Project → Frame builder**, then add the default 400 × 300 mm kit. This adds two 400 mm rails, two 260 mm rails, four L plates, twelve T-head pins and twelve collars. **Export → 3MF · Project plates with quantities** packs the parts across numbered plates. Check the BOM before printing. Printer dimensions and edge margin are shared across the project. The frame builder supports 2020, 3030 and 4040 sections. The batch STL bundle contains one set per line, with repeat counts in the folder names.
+Open **Project → Frame builder**, then add the default 400 × 300 mm kit. This adds two 400 mm rails, two 260 mm rails, four L plates, twelve M5 T-bolts and twelve threaded nuts. **Export → 3MF · Project plates with quantities** packs the parts across numbered plates. Check the BOM before printing. Printer dimensions and edge margin are shared across the project. The frame builder supports 2020, 3030 and 4040 sections. The batch STL bundle contains one set per line, with repeat counts in the folder names.
 
 1. Print a fit test using the intended filament and orientation. Slide the T-heads into the 6 mm slots from the ends before closing the frame.
 2. Assemble the two long rails. The plugs extend the print length but seat inside the next segment. Place the 260 mm rails between the long rails to obtain the 300 mm outer height.
-3. Align one L plate over each corner. The two holes on one arm attach to the continuous rail. The third attaches to the inner rail. Fit collars over the printed pins. The collar setting of 0.20 mm gives nominal zero radial clearance. Adjust after a small test.
+3. Align one L plate over each corner. The two holes on one arm attach to the continuous rail. The third attaches to the inner rail. Thread a nut onto each T-bolt by hand. Use a matching washer or collar instead for the two pin options.
 4. Save the JSON to keep the project. Changes stay in the tab until exported. Undo and redo work with Ctrl/Cmd Z, Ctrl/Cmd Shift Z and Ctrl/Cmd Y.
+
+## Frame connectors and metric hardware
+
+Use **Fit test · 3MF** in Frame builder to export one short rail, one L plate and one fastener pair. The sample uses the selected fit without adding a frame. Each corner of the full frame takes three pairs. Select either member of an adjacent matching pair with the same quantity and use **Change both parts** to convert an existing project. Previous JSON projects keep smooth pins until converted. Re-export after editing.
+
+| Frame | Mouth | Custom T-bolt | Nut radial offset | Under-head length |
+| --- | --- | --- | --- | --- |
+| 2020 | 6 mm | M5 × 0.8 | 0.15 mm | 12 mm |
+| 3030 | 8 mm | M6 × 1 | 0.20 mm | 14 mm |
+| 4040 | 10 mm | M8 × 1.25 | 0.20 mm | 20 mm |
+
+- **Threaded** uses matching right-handed helices. Offset moves only the nut's internal surface outwards. Zero selects nominal geometry. A 0.15 mm radial offset enlarges the diameter by 0.30 mm. Calibrate before a full build. The rectangular anti-rotation head is specific to the generated rail.
+- **Snap-fit** uses two split arms and a washer. Push the flared entrance over the hooks. More neck clearance reduces retention.
+- **Press-fit** uses a tapered lead on the smooth pin and a chamfered collar. Default diametral interference is 0.10 mm. Zero gives a line-to-line fit. A negative value adds clearance.
+
+**Part library → Metric bolts & nuts** includes M3, M4, M5, M6, M8, M10 and M12. Choose the head type, diameter and length, then add a matching nut. Length includes the head for countersunk screws and excludes it for other screws. The CSV lists pitch, dimension reference, commercial length and fit. STL and 3MF contain actual threads. DXF shows only the base contour. Check the recess bridge and thread detail in the layer preview, particularly for small sizes.
+
+Nominal references for the [generator](src/fasteners.js) include [metric thread dimensions](https://www.roymech.co.uk/Useful_Tables/Screws/Thread_tol.html), [ISO 4017 hex heads](https://www.ugatu.com/media/uploads/pdf/fichas-tecnicas/ISO_4017_DIN_933.pdf), [ISO 4762 socket caps and legacy ISO 10642:1998 countersunk heads](https://www.roymech.co.uk/Useful_Tables/Screws/cap_screws.htm) and [ISO 4032 nuts](https://linkiewicz.edu.pl/Content/pdf/materialy/pzk/Dane-do-zada%C5%84-2021L-sruba-nakretka-4032.pdf). These are simplified full-thread prototypes. The 60° flank model uses flat root approximations, entry tapers and adjustable internal clearance. Head fillets, tolerance classes, thread runout and material grades are outside this model. No ISO certification, metal hardware compatibility or structural performance is implied.
 
 ## What the geometry means
 

@@ -1,4 +1,5 @@
-import { frame } from './project.js'
+import { metric, defaults, designation, fitTypes, railMetric } from './fasteners.js'
+import { frame, pair, pairAt, fitSample } from './project.js'
 import {
   createIcons,
   Globe,
@@ -56,7 +57,7 @@ import {
 } from './project.js'
 import { catalog, entries } from './catalog.js'
 import { plan } from './geometry.js'
-import { files } from './export.js'
+import { files, models, layout, threeMF } from './export.js'
 const icons = () =>
   createIcons({
     icons: {
@@ -156,6 +157,9 @@ const error = (a) =>
     : tr
       ? a.error
       : {
+          'Cıvata boyu en az üç diş içermeli ve 80 mm’yi aşmamalı.':
+            'Allow at least three thread pitches. Maximum length 80 mm.',
+          'Diş boşluğu çok büyük.': 'Reduce the radial thread offset.',
           'Kanal ölçülerini belirtilen aralıklara getirin.': 'Check the slot ranges in Properties.',
           'Her baskı ekseni 30–2000 mm arasında olmalı.': 'Each printer axis must be 30–2,000 mm.',
           'Uzunluğu 10–20.000 mm arasında girin.': 'Length must be 10–20,000 mm.',
@@ -191,7 +195,7 @@ function render(home = false) {
           mini(m, plan(m)) +
           '<span>' +
           label(d, tr) +
-          (d.hardware ? '' : ' × ' + v.length) +
+          (d.adjustable ? ' × ' + v.boltLength : d.hardware ? '' : ' × ' + v.length) +
           '</span><small>× ' +
           v.qty +
           '</small></button>'
@@ -199,7 +203,7 @@ function render(home = false) {
       })
       .join('') || '<div class="hint">' + t('No parts yet.', 'Henüz parça yok.') + '</div>'
   $('settings').innerHTML = s
-    ? settings(s, tr)
+    ? settings(s, tr, pairAt(current().items, current().idx))
     : '<section class="hint">' +
       t(
         'Select a part to set dimensions, edit joints and plan your print.',
@@ -227,7 +231,10 @@ function render(home = false) {
     b.disabled = b.dataset.tab === 'joint' && a.count === 1
   })
   $('direct').innerHTML = a.hardware
-    ? '<b>' + label(a.d, tr) + '</b>'
+    ? '<b>' +
+      label(a.d, tr) +
+      '</b>' +
+      (a.d.adjustable ? '<button data-dim="boltLength">L ' + fmt(s.boltLength) + ' mm</button>' : '')
     : `<button data-dim="profile">${a.h} × ${a.w}</button><span>×</span><button data-dim="length">${fmt(s.length)} mm</button><span>·</span><button data-dim="slot">${t('Slot', 'Kanal')} ${s.slot}</button>`
   $('paints').innerHTML = palette
     .map(
@@ -282,7 +289,23 @@ function add(id) {
 function change(id, v) {
   edit((p) => {
     const s = p.items[p.idx]
-    if (id === 'preset') {
+    if (id === 'connection') {
+      const match = pairAt(p.items, p.idx)
+      const parts = pair(match.slot, v, s, undefined, s.qty)
+      parts.forEach((part, i) => (part.axis = p.items[match.i + i].axis))
+      p.items.splice(match.i, 2, ...parts)
+    } else if (id === 'interference') s.gap = +(0.2 - Number(v) / 2).toFixed(5)
+    else if (id === 'metricHead' || id === 'metricSize') {
+      const d = catalog[s.profile]
+      const item = make(
+        (id === 'metricHead' ? v : d.code) + '-M' + (id === 'metricSize' ? v : d.metric.d),
+        s,
+      )
+      if (s.boltLength != null) item.boltLength = s.boltLength
+      item.qty = s.qty
+      item.axis = s.axis
+      p.items[p.idx] = item
+    } else if (id === 'preset') {
       if (v === 'u1') for (const part of p.items) part.x = part.y = part.z = 270
     } else if (id === 'slot') {
       s.custom = v === 'custom'
@@ -303,7 +326,9 @@ function change(id, v) {
       for (const item of p.items) item[id] = +v
     } else if (id === 'axis' || id === 'weight') s[id] = v
     else s[id] = +v
-  }, id === 'profile')
+    const updated = p.items[p.idx]
+    if (catalog[updated.profile].hardware) updated.length = plan(updated).shape.length
+  }, ['profile', 'connection', 'metricHead'].includes(id))
 }
 function direct(key) {
   const s = active(),
@@ -328,16 +353,25 @@ function direct(key) {
     )
     return
   }
+  if (key === 'fixed') return
+  const bolt = key === 'boltLength'
   const len = key === 'length'
   modal(
-    len ? t('Overall length', 'Toplam uzunluk') : t('Mouth width', 'Kanal genişliği'),
-    `<form id="quick"><input id="value" aria-label="mm" type="number" step="any" required min="${len ? 10 : a.k * 3.5}" max="${len ? 20000 : 8 * a.k}" value="${s[key]}"><span>mm</span><button class="primary">${t('Apply', 'Uygula')}</button></form>${len ? '<p class="hint">' + t('Editing the assembled length recalculates the cut plan.', 'Toplam uzunluk değişince kesim planı yeniden hesaplanır.') + '</p>' : ''}`,
+    bolt
+      ? d.code === 'flat'
+        ? t('Length including head', 'Baş dahil boy')
+        : t('Length under head', 'Baş altı boyu')
+      : len
+        ? t('Overall length', 'Toplam uzunluk')
+        : t('Mouth width', 'Kanal genişliği'),
+    `<form id="quick"><input id="value" aria-label="mm" type="number" step="any" required min="${bolt ? 0.1 : len ? 10 : a.k * 3.5}" max="${bolt ? 80 : len ? 20000 : 8 * a.k}" value="${s[key]}"><span>mm</span><button class="primary">${t('Apply', 'Uygula')}</button></form>${len ? '<p class="hint">' + t('Editing the assembled length recalculates the cut plan.', 'Toplam uzunluk değişince kesim planı yeniden hesaplanır.') + '</p>' : ''}`,
   )
   $('value').select()
   $('quick').onsubmit = (e) => {
     e.preventDefault()
     const v = +$('value').value
     $('dialog').close()
+    if (bolt) return change(key, v)
     edit((p) => {
       const m = p.items[p.idx]
       m[key] = v
@@ -388,8 +422,8 @@ function guide() {
   modal(
     t('Print guide', 'Baskı kılavuzu'),
     t(
-      '<p>Click a library card to add a part. Click a dimension on the canvas to edit it. The drawn length is one segment. The editor changes the total length. Drag to orbit, scroll to zoom. Use ⌘/Ctrl Z to undo and Shift Z with the same modifier to redo.</p><p>Plug connects adjacent segments. Dowel adds loose hex keys. Snap uses two flexible arms. A 0.2 mm side gap gives 0.4 mm across flats. Test with a short sample before printing. Each socket adds 0.35 mm axial clearance.</p><p>For the 20 × 20 and 6 mm slot family, slide the T-head pin in from the end, add a plate and fit the collar. A collar setting of 0.20 mm gives zero nominal clearance. Try 0.15 mm for a tighter press. Print the test joint separately. Hardware blanks are unthreaded.</p><p>Import 3MF as geometry. Check brim and adhesion for upright prints and supports for flat ones. These are non-load-bearing prototype approximations. Vendor compatibility and physical fit are unverified.</p>',
-      '<p>Kart seçerek parça ekle. Tuvaldeki ölçüye tıklayarak düzenle. Çizim tek bölümün boyunu gösterir, düzenleme toplam uzunluğu değiştirir. Sürükleyerek döndür, tekerlekle yakınlaştır. ⌘/Ctrl Z geri alır, aynı tuşlara Shift eklemek yineler.</p><p>Geçmede uç yuvaya oturur. Kavelada ayrı altıgen pim basılır. Tırnaklı uçta iki esnek kol vardır. Tek yanda 0,2 mm boşluk, karşılıklı yüzeylerde 0,4 mm fark verir. Her yuvada ayrıca 0,35 mm derinlik payı var. Önce kısa test bas.</p><p>20 × 20 ve 6 mm kanal ailesinde T başlı pimi profil ucundan kaydır, plakayı tak ve bileziği bastır. 0,20 mm bilezik ayarı nominal sıfır boşluktur. Sıkı geçme için 0,15 mm denenebilir. Kanal somunu gövdeleri dişsizdir.</p><p>3MF dosyasını geometri olarak aç. Dikeyde tutunma ve brim, yatayda destek ihtiyacını kontrol et. Taşıyıcı olmayan prototiplerdir. Üretici uyumu ve fiziksel geçmeler doğrulanmadı.</p>',
+      '<p>Click a library card to add a part. Click a dimension on the canvas to edit it. The drawn length is one segment. The editor changes the total length. Drag to orbit, scroll to zoom. Use ⌘/Ctrl Z to undo and Shift Z with the same modifier to redo.</p><p>Plug connects adjacent segments. Dowel adds loose hex keys. Snap uses two flexible arms. A 0.2 mm side gap gives 0.4 mm across flats. Test with a short sample before printing. Each socket adds 0.35 mm axial clearance.</p><p>Slide T-heads into open rail ends, place the corner plate, then turn the matching nut or press on the washer. Metric threads are modeled as helices. Radial offset increases only the internal radius. A positive diameter interference tightens the smooth collar. Use the frame fit sample first. Slot nut blanks have a plain pilot hole.</p><p>Import 3MF as geometry. Check brim and adhesion for upright prints and supports for flat ones. These are non-load-bearing prototype approximations. Vendor compatibility and physical fit are unverified.</p>',
+      '<p>Kart seçerek parça ekle. Tuvaldeki ölçüye tıklayarak düzenle. Çizim tek bölümün boyunu gösterir, düzenleme toplam uzunluğu değiştirir. Sürükleyerek döndür, tekerlekle yakınlaştır. ⌘/Ctrl Z geri alır, aynı tuşlara Shift eklemek yineler.</p><p>Geçmede uç yuvaya oturur. Kavelada ayrı altıgen pim basılır. Tırnaklı uçta iki esnek kol vardır. Tek yanda 0,2 mm boşluk, karşılıklı yüzeylerde 0,4 mm fark verir. Her yuvada ayrıca 0,35 mm derinlik payı var. Önce kısa test bas.</p><p>T başları açık profil ucundan kaydır, plakayı oturt. Somunu çevirerek ya da bileziği bastırarak tak. Metrik dişler helis olarak modellenir. Radyal pay yalnızca iç diş yarıçapını artırır. Pozitif çap sıkılığı düz bileziği sıkılaştırır. Önce çerçeve geçme testini bas. Kanal somunu gövdeleri dişsizdir.</p><p>3MF dosyasını geometri olarak aç. Dikeyde tutunma ve brim, yatayda destek ihtiyacını kontrol et. Taşıyıcı olmayan prototiplerdir. Üretici uyumu ve fiziksel geçmeler doğrulanmadı.</p>',
     ),
   )
 }
@@ -402,20 +436,80 @@ function frameDialog() {
   <svg viewBox="0 0 390 254" class="sketch" id="sketch"></svg>
   <div class="row">${input('fw', t('Outer width', 'Dış genişlik'), 400)}${input('fh', t('Outer height', 'Dış yükseklik'), 300)}
   <label>${t('Section', 'Kesit')}<select id="fp"><option value="20">2020</option><option value="30">3030</option><option value="40">4040</option></select></label></div>
+  <div class="toggles" id="frameFit">${Object.entries(fitTypes)
+    .map(([key, n]) => '<button type="button" data-fit="' + key + '">' + n[+tr] + '</button>')
+    .join('')}</div>
+  <div id="fitDetail"><div><strong id="pairName"></strong><p class="hint" id="pairNote"></p></div><label><span id="fitLabel"></span><select id="allowance"></select></label></div>
   <p class="hint" id="frameHint"></p>
-  <button class="primary" id="addFrame">${icon('plus')}${t('Add kit to project', 'Seti projeye ekle')}</button></form>`,
+  <div class="row"><button type="button" class="secondary" id="sample">${icon('flask-conical')}${t('Fit test · 3MF', 'Geçme testi · 3MF')}</button>
+  <button class="primary" id="addFrame">${icon('plus')}${t('Add kit to project', 'Seti projeye ekle')}</button></div></form>`,
   )
-  let kit
+  let fit = 'threaded',
+    kit
+  function prior() {
+    return active() && !plan(active()).error ? active() : undefined
+  }
+  function slot() {
+    return { 20: 6, 30: 8, 40: 10 }[$('fp').value]
+  }
+  function choose(key) {
+    fit = key
+    const m = metric[railMetric[slot()]],
+      screw = key === 'threaded',
+      snap = key === 'snap'
+    for (const b of $('frameFit').children) {
+      b.classList.toggle('active', b.dataset.fit === fit)
+      b.setAttribute('aria-pressed', String(b.dataset.fit === fit))
+      b.onclick = () => {
+        choose(b.dataset.fit)
+        draw()
+      }
+    }
+    $('pairName').textContent = screw
+      ? t('T-bolt + nut', 'T cıvata + somun') + ' · ' + designation({ metric: m })
+      : snap
+        ? t('Split pin + washer', 'Tırnaklı pim + bilezik')
+        : t('Smooth pin + collar', 'Düz pim + bilezik')
+    $('pairNote').textContent = screw
+      ? t('Right-hand thread. Offset applies to the nut only.', 'Sağ diş. Pay yalnızca somuna uygulanır.')
+      : snap
+        ? t('Slide the washer over the two hooks.', 'Bileziği iki tırnağın üzerinden geçir.')
+        : t('Higher values tighten the fit.', 'Değer arttıkça geçme sıkılaşır.')
+    $('fitLabel').textContent = screw
+      ? t('Radial offset', 'Radyal pay')
+      : snap
+        ? t('Neck gap', 'Boyun payı')
+        : t('Interference Ø', 'Çapta sıkılık')
+    const def = screw ? defaults(m) : snap ? 0.2 : 0.15
+    $('allowance').innerHTML = (
+      screw
+        ? [0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3]
+        : snap
+          ? [0.1, 0.15, 0.2, 0.25, 0.3]
+          : [0.2, 0.175, 0.15, 0.125, 0.1]
+    )
+      .map(
+        (g) =>
+          '<option value="' +
+          g +
+          '" ' +
+          (def === g ? 'selected' : '') +
+          '>' +
+          (screw || snap ? g : 0.4 - 2 * g).toFixed(2) +
+          ' mm</option>',
+      )
+      .join('')
+  }
   function draw() {
     const w = +$('fw').value,
       h = +$('fh').value,
       p = +$('fp').value
     try {
-      kit = frame(w, h, p, active() && !plan(active()).error ? active() : undefined)
+      kit = frame(w, h, p, prior(), fit, +$('allowance').value)
     } catch {
       kit = null
     }
-    $('addFrame').disabled = !kit
+    $('sample').disabled = $('addFrame').disabled = !kit
     if (!kit) {
       $('sketch').innerHTML = ''
       $('frameHint').textContent =
@@ -444,9 +538,38 @@ function frameDialog() {
       ' mm + 2 × ' +
       fmt(h - 2 * p) +
       ' mm · ' +
-      t('4 plates, 12 pins and 12 collars.', '4 plaka, 12 pim ve 12 bilezik.')
+      (fit === 'threaded'
+        ? t('4 plates, 12 bolts and 12 nuts.', '4 plaka, 12 cıvata ve 12 somun.')
+        : t('4 plates, 12 pins and 12 collars.', '4 plaka, 12 pim ve 12 bilezik.'))
   }
-  $('frameForm').oninput = draw
+  choose(fit)
+  $('frameForm').oninput = (e) => {
+    if (e.target.id === 'fp') choose(fit)
+    draw()
+  }
+  $('sample').onclick = () => {
+    try {
+      const items = fitSample(slot(), fit, prior(), +$('allowance').value)
+      const sheets = layout(
+        items.flatMap((s) => models(s, plan(s))),
+        items[0],
+      )
+      const name =
+        'ExtrudeKit-' +
+        items[0].profile +
+        '-' +
+        fit +
+        '-' +
+        $('allowance').selectedOptions[0].text.replace(' mm', '')
+      if (sheets.length === 1) download(name + '.3mf', threeMF(sheets[0]))
+      else download(name + '.zip', plates({ items }))
+    } catch {
+      $('frameHint').textContent = t(
+        'Check fit test dimensions.',
+        'Test baskısının boyutlarını kontrol et.',
+      )
+    }
+  }
   $('frameForm').onsubmit = (e) => {
     e.preventDefault()
     if (!kit) return
@@ -471,8 +594,8 @@ function projectMenu() {
         'boxes',
         t('Frame builder', 'Çerçeve tasarımı'),
         t(
-          '2 long rails, 2 inner rails, 4 L plates, pins and collars',
-          '2 uzun profil, 2 iç profil, 4 L plaka, pimler ve bilezikler',
+          '4 rails, 4 L plates and 12 pairs of fasteners',
+          '4 profil, 4 L plaka ve 12 çift bağlantı elemanı',
         ),
       ) +
       option('source', 'file-code', t('Open source · MIT', 'Açık kaynak · MIT')),
@@ -577,6 +700,14 @@ async function action(name) {
     if (current().items.length > 95)
       return toast(t('Not enough room for this kit', 'Bu set için yeterli boş satır yok'))
     return frameDialog()
+  }
+  if (name === 'addNut') {
+    if (current().items.length >= 100) return toast(t('100 parts maximum', 'En fazla 100 parça'))
+    edit((p) => {
+      p.idx = p.items.push({ ...make('hexnut-M' + catalog[s.profile].metric.d, s), qty: s.qty }) - 1
+    }, true)
+    $('tree').scrollTop = $('tree').scrollHeight
+    return
   }
   if (name === 'duplicate') {
     if (current().items.length < 100)

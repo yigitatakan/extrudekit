@@ -5,9 +5,9 @@ export function orient(m, axis) {
   const v = m.vertices.map(([x, y, z]) =>
     axis === 'x' ? [z, x, y] : axis === 'y' ? [x, z, -y] : [x, y, z],
   )
-  const min = [0, 1, 2].map((i) => Math.min(...v.map((p) => p[i])))
+  const min = [0, 1, 2].map((i) => v.reduce((a, p) => Math.min(a, p[i]), Infinity))
   const vertices = v.map((p) => p.map((x, i) => round(x - min[i])))
-  const size = min.map((_, i) => Math.max(...vertices.map((p) => p[i])))
+  const size = min.map((_, i) => vertices.reduce((a, p) => Math.max(a, p[i]), 0))
   return { vertices, faces: m.faces, size }
 }
 export function stl(m) {
@@ -133,7 +133,11 @@ export function files(s, format, selected) {
     a = { ...a, length: l, count: 2, pins: s.mode === 'pin' ? a.anchors : 0 }
   }
   const items = models(s, a, format === 'single' ? selected : null)
-  const base = 'ExtrudeKit_' + s.profile + '_' + (trial ? 'Test' : s.length + 'mm')
+  const base =
+    'ExtrudeKit_' +
+    s.profile +
+    '_' +
+    (trial ? 'Test' : round(s.boltLength ?? a.length * (a.count || 1)) + 'mm')
   if (format === 'single') return [base + '_' + items[0].name + '.stl', stl(items[0].m)]
   if (format === '3mf' || trial) {
     const plates = layout(items, s)
@@ -145,9 +149,18 @@ export function files(s, format, selected) {
       }),
     ]
   }
-  const readme = `ExtrudeKit • ${s.profile} • T kanal ${s.slot} mm
+  const spec = a.d.metric
+    ? 'M' +
+      a.d.metric.d +
+      ' × ' +
+      a.d.metric.pitch +
+      ' mm' +
+      (s.boltLength ? ' • L ' + s.boltLength + ' mm' : '') +
+      (a.d.code === 'hexnut' ? ' • Δr +' + s.gap + ' mm' : '')
+    : null
+  const readme = `ExtrudeKit • ${s.profile} • ${spec ?? 'T kanal ' + s.slot + ' mm'}
 ${s.custom ? 'İç genişlik ' + s.chamber + ' mm • Dudak kalınlığı ' + s.lip + ' mm' : ''}
-Toplam ${s.length} mm = ${a.count} × ${round(a.length)} mm
+Toplam ${round(a.length * a.count)} mm = ${a.count} × ${round(a.length)} mm
 Baskı ekseni ${s.axis.toUpperCase()} • ${s.x} × ${s.y} × ${s.z} mm
 ${a.count > 1 ? names[s.mode] + ' • Tek tarafta ' + s.gap + ' mm boşluk • Geçme derinliği ' + s.depth + ' mm' : 'Tek parça'}
 ${a.count > 1 ? (a.pins ? 'Her ek yerine ' + a.anchors + ' adet kavela takın.' : 'P01’den başlayın. Her parçanın çıkıntısını bir sonraki parçanın yuvasına geçirin.') : ''}
@@ -157,7 +170,7 @@ Parçaları mm biriminde, ölçeklemeden açın. Dilimleme önizlemesinde yuvala
 
 Dosya • Baskı ölçüleri (X × Y × Z, mm)
 ${items.map((o) => o.name + '.stl • ' + o.m.size.join(' × ')).join('\n')}`
-  const english = `ExtrudeKit • ${s.profile} • ${s.slot} mm
+  const english = `ExtrudeKit • ${s.profile} • ${spec ?? s.slot + ' mm'}
 ${a.count} × ${round(a.length)} mm per set. Print ${s.qty || 1} set(s).
 ${a.count > 1 ? s.mode + ' • ' + s.gap + ' mm clearance per side • ' + s.depth + ' mm insertion per joint' : ''}
 ${a.pins ? 'Insert ' + a.anchors + ' dowel(s) per joint.' : a.count > 1 ? 'Start with P01 and insert each keyed end into the next socket.' : ''}

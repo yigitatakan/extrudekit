@@ -68,6 +68,10 @@ test('hardware solids and closed variants', () => {
     for (const gap of [0.05, 0.2, 0.4]) {
       const s = { ...initial, profile: d.id, slot: d.slots[0], weight: 'heavy', closed: [1, 2], gap }
       const a = plan(s)
+      if (d.code === 'hexnut' && gap >= 0.49 * d.metric.pitch) {
+        assert.match(a.error, /Diş/)
+        continue
+      }
       assert.ifError(a.error)
       check(part(s, a, 0))
     }
