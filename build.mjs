@@ -3,7 +3,7 @@ import { build } from 'esbuild'
 import { zipSync } from 'fflate'
 import { landing, logo } from './src/landing.js'
 import { entries, series } from './src/catalog.js'
-import { make } from './src/project.js'
+import { make, properties } from './src/project.js'
 import { plan, section } from './src/geometry.js'
 import { mini } from './src/view.js'
 const dir = 'dist/'
@@ -93,6 +93,35 @@ function generate(tr, h = null) {
     tags +
     `<script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', '@type': h ? 'CollectionPage' : 'WebApplication', name: h ? title : 'ExtrudeKit', description: desc, inLanguage: lang, ...(h ? {} : { applicationCategory: 'DesignApplication', operatingSystem: 'Any', offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' } }) })}</script>`
   const root = tr ? '/tr/' : '/'
+  const table = h
+    ? `<section class="spec"><h2>${t('Section properties', 'Kesit özellikleri')}</h2><p>${t('Calculated from the printable base section at its default slot width. Moments are about the centroidal axes.', 'Değerler, varsayılan kanal açıklığındaki baskı kesitinden hesaplanır. Atalet momentleri merkezden geçen eksenlere göredir.')}</p>
+  <div><table><thead><tr><th>${t('Profile', 'Profil')} (mm)</th><th>${t('Slot', 'Kanal')} (mm)</th><th>A (mm²)</th><th>Ix (mm⁴)</th><th>Iy (mm⁴)</th></tr></thead>
+  <tbody>${entries
+    .filter((d) => d.kind === 'sigma' && d.h === h)
+    .map((d) => {
+      const r = properties(make(d.id))
+      return (
+        '<tr><td><a href="' +
+        root +
+        '?part=' +
+        d.id +
+        '#editor">' +
+        h +
+        ' × ' +
+        d.w +
+        ' ↗</a></td><td>' +
+        d.slots[0] +
+        '</td><td>' +
+        r.area.toFixed(1) +
+        '</td><td>' +
+        r.Ix.toFixed(1) +
+        '</td><td>' +
+        r.Iy.toFixed(1) +
+        '</td></tr>'
+      )
+    })
+    .join('')}</tbody></table></div></section>`
+    : ''
   const content = h
     ? `<header><div class="wrap nav">${logo.replace('#home', root)}<a class="flat" href="${alt}">${tr ? 'EN' : 'TR'}</a><a class="primary" href="${root}#editor">${t('Editor', 'Editör')}</a></div></header><section class="wrap homeSection"><div class="eyebrow">EXTRUDEKIT / ${h} MM</div><h1>${title.split(' |')[0]}</h1><p class="note">${desc}</p>
  <div class="featured" style="margin-top:30px">${entries
@@ -103,7 +132,7 @@ function generate(tr, h = null) {
      return `<a class="product" href="${root}?part=${d.id}#editor"><div class="partPic">${mini(s, a)}</div><span>${d.h} × ${d.w} mm</span><small>${t('Slot', 'Kanal')} · ${d.slots.join(' / ')} mm</small><small>${t('Bore', 'Delik')} Ø ${+(a.bore * 2).toFixed(2)} mm · ${a.anchors} ${t('joint points', 'bağlantı noktası')}</small></a>`
    })
    .join('')}</div>
- <p class="note">${t('Dimensions are nominal. A 1,000 mm length on a 270 mm printer yields four 250 mm bodies with the default settings. Test fit before assembly. These printable models are intended for non-structural prototypes.', 'Ölçüler nominaldir. Varsayılan ayarlarla 1.000 mm profil 270 mm baskı hacminde dört adet 250 mm gövdeye ayrılır. Montajdan önce geçmeyi dene. Yalnızca yük taşımayan prototipler için tasarlanmıştır.')}</p><div class="links">${[
+ ${table}<p class="note">${t('Dimensions are nominal. A 1,000 mm length on a 270 mm printer yields four 250 mm bodies with the default settings. Test fit before assembly. These printable models are intended for non-structural prototypes.', 'Ölçüler nominaldir. Varsayılan ayarlarla 1.000 mm profil 270 mm baskı hacminde dört adet 250 mm gövdeye ayrılır. Montajdan önce geçmeyi dene. Yalnızca yük taşımayan prototipler için tasarlanmıştır.')}</p><div class="links">${[
    ...new Set(series.map((s) => s[0])),
  ]
    .filter((v) => v !== h)
@@ -121,10 +150,9 @@ function generate(tr, h = null) {
       .replace('/*CODE*/', () => js)
   write(
     path.slice(1) + 'index.html',
-    render('@import url("/styles.css");', '').replace(
-      '<script></script>',
-      h ? '' : '<script src="/app.js" defer></script>',
-    ),
+    render('', '')
+      .replace('<style></style>', '<link rel="stylesheet" href="/styles.css">')
+      .replace('<script></script>', h ? '' : '<script src="/app.js" defer></script>'),
   )
   if (!h)
     write(

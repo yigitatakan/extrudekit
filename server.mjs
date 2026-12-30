@@ -10,6 +10,8 @@ export function createApp(env = process.env, request = fetch) {
     org = env.POLAR_ORGANIZATION_ID,
     benefit = env.POLAR_LICENSE_BENEFIT_ID
   const base = env.PUBLIC_URL && new URL(env.PUBLIC_URL).origin
+  if (hosted && !['sandbox', 'production'].includes(env.POLAR_SERVER))
+    throw Error('Select the Polar environment')
   const sandbox = env.POLAR_SERVER === 'sandbox',
     api = sandbox ? 'https://sandbox-api.polar.sh' : 'https://api.polar.sh'
   const checkout = env.POLAR_CHECKOUT_URL,
@@ -38,6 +40,14 @@ export function createApp(env = process.env, request = fetch) {
   guard.unref()
   const app = createServer(async (req, res) => {
     const send = (status, data, type = 'application/json') => {
+      const edge = env.TRUST_CLOUDFLARE === '1' && type.startsWith('text/html')
+      const nonce = edge ? randomBytes(18).toString('base64') : ''
+      if (edge) data = data.toString().replaceAll('<script ', '<script nonce="' + nonce + '" ')
+      const extra = edge
+        ? " 'nonce-" +
+          nonce +
+          "' https://static.cloudflareinsights.com; connect-src 'self' https://cloudflareinsights.com"
+        : ''
       res.writeHead(status, {
         'Content-Type': type,
         'Cache-Control': 'no-store',
@@ -45,7 +55,9 @@ export function createApp(env = process.env, request = fetch) {
         'Referrer-Policy': 'same-origin',
         'X-Frame-Options': 'DENY',
         'Content-Security-Policy':
-          "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data:; base-uri 'self'; frame-ancestors 'none'; object-src 'none'; form-action 'self'",
+          "default-src 'self'; script-src 'self'" +
+          extra +
+          "; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data:; base-uri 'self'; frame-ancestors 'none'; object-src 'none'; form-action 'self'",
       })
       res.end(type === 'application/json' ? JSON.stringify(data) : data)
     }

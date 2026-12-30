@@ -1418,3 +1418,62 @@ dialog:has(.cards) {
     display: block;
   }
 }
+.spec {
+  margin: 48px 0 28px;
+}
+.spec p {
+  color: var(--muted);
+  line-height: 1.6;
+}
+.spec > div {
+  overflow: auto;
+}
+.spec table {
+  border-collapse: collapse;
+  width: 100%;
+  min-width: 550px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  margin: 20px 0;
+}
+.spec td,
+.spec th {
+  border-bottom: 1px solid var(--line);
+  padding: 13px 12px;
+  text-align: right;
+}
+.spec th {
+  background: var(--mist);
+  font-size: 13px;
+}
+.spec a {
+  color: var(--blue);
+}
+.spec td:first-child,
+.spec th:first-child {
+  text-align: left;
+}
+.sketch {
+  display: block;
+  width: 100%;
+  border: 1px solid var(--line);
+  background:
+    radial-gradient(#d4dbe8 0.8px, transparent 1px) center/14px 14px,
+    #f6f8fc;
+  border-radius: 10px;
+}
+#frameForm .primary {
+  margin-top: 16px;
+  width: 100%;
+}
+#frameForm #frameHint {
+  margin-top: 17px;
+}
+#previewNote {
+  font: 500 12px Inter;
+  color: #acd1ff;
+  letter-spacing: 0;
+}
+#empty .flat {
+  padding: 3px;
+}

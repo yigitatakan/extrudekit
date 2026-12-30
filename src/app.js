@@ -1,3 +1,4 @@
+import { frame } from './project.js'
 import {
   createIcons,
   Globe,
@@ -282,7 +283,7 @@ function change(id, v) {
   edit((p) => {
     const s = p.items[p.idx]
     if (id === 'preset') {
-      if (v === 'u1') s.x = s.y = s.z = 270
+      if (v === 'u1') for (const part of p.items) part.x = part.y = part.z = 270
     } else if (id === 'slot') {
       s.custom = v === 'custom'
       if (!s.custom) s.slot = +v
@@ -298,7 +299,9 @@ function change(id, v) {
       s.closed = s.closed.includes(v) ? s.closed.filter((i) => i !== v) : [...s.closed, v]
     } else if (id === 'opening') s.slot = +v
     else if (id === 'qty') s.qty = Math.min(100, Math.max(1, Math.round(+v)))
-    else if (id === 'axis' || id === 'weight') s[id] = v
+    else if (['x', 'y', 'z', 'margin'].includes(id)) {
+      for (const item of p.items) item[id] = +v
+    } else if (id === 'axis' || id === 'weight') s[id] = v
     else s[id] = +v
   }, id === 'profile')
 }
@@ -368,6 +371,9 @@ async function status() {
     } catch {
       account = { billing: false, pro: false }
     }
+  const preview = q('#previewNote')
+  if (preview)
+    preview.textContent = account.billing ? '' : t('Free during preview', 'Önizleme süresince ücretsiz')
   const btn = q('[data-subscribe]')
   if (btn)
     btn.innerHTML =
@@ -387,6 +393,73 @@ function guide() {
     ),
   )
 }
+function frameDialog() {
+  const input = (key, title, n) =>
+    `<label>${title}<div class="field"><input id="${key}" type="number" value="${n}" required min="80" max="5000" step="any"><small>mm</small></div></label>`
+  modal(
+    t('Frame builder', 'Çerçeve tasarımı'),
+    `<form id="frameForm">
+  <svg viewBox="0 0 390 254" class="sketch" id="sketch"></svg>
+  <div class="row">${input('fw', t('Outer width', 'Dış genişlik'), 400)}${input('fh', t('Outer height', 'Dış yükseklik'), 300)}
+  <label>${t('Section', 'Kesit')}<select id="fp"><option value="20">2020</option><option value="30">3030</option><option value="40">4040</option></select></label></div>
+  <p class="hint" id="frameHint"></p>
+  <button class="primary" id="addFrame">${icon('plus')}${t('Add kit to project', 'Seti projeye ekle')}</button></form>`,
+  )
+  let kit
+  function draw() {
+    const w = +$('fw').value,
+      h = +$('fh').value,
+      p = +$('fp').value
+    try {
+      kit = frame(w, h, p, active() && !plan(active()).error ? active() : undefined)
+    } catch {
+      kit = null
+    }
+    $('addFrame').disabled = !kit
+    if (!kit) {
+      $('sketch').innerHTML = ''
+      $('frameHint').textContent =
+        t('Check build volume and dimensions. Range ', 'Baskı alanı ve ölçüleri kontrol et. Aralık ') +
+        p * 4 +
+        '–5000 mm'
+      return
+    }
+    const f = Math.min(306 / w, 188 / h),
+      W = w * f,
+      H = h * f,
+      x = (366 - W) / 2,
+      y = (274 - H) / 2,
+      k = p * f
+    const corner = (a, b, dx, dy) =>
+      `<g transform="translate(${a} ${b}) scale(${dx * k} ${dy * k})"><path fill="#245cf2" d="M0 0H2V1H1V2H0Z"/><g fill="white"><circle cx=".5" cy=".5" r=".15"/><circle cx="1.5" cy=".5" r=".15"/><circle cx=".5" cy="1.5" r=".15"/></g></g>`
+    $('sketch').innerHTML =
+      `<g transform="translate(${x} ${y})" text-anchor="middle" font-size="12" font-weight="600" fill="#214878"><path fill="#849bb6" fill-rule="evenodd" d="M0 0h${W}v${H}H0Z M${k} ${k}h${W - 2 * k}v${H - 2 * k}H${k}Z"/><rect x="${k / 2}" y="${k / 2}" width="${W - k}" height="${H - k}" fill="none" stroke="#263b58" stroke-width="${k * 0.25}"/>
+  ${corner(0, 0, 1, 1)}${corner(W, 0, -1, 1)}${corner(0, H, 1, -1)}${corner(W, H, -1, -1)}
+  <path d="M0 -6v-5H${W}v5M${W + 6} 0h5V${H}h-5" fill="none" stroke="#1754ee"/>
+  <text x="${W / 2}" y="-18">${w} mm</text><text transform="translate(${W + 26} ${H / 2}) rotate(90)">${h} mm</text>
+  ${W > 123 && H > 60 ? '<text x="' + W / 2 + '" y="' + (H / 2 + 4) + '">' + fmt(w - 2 * p) + ' × ' + fmt(h - 2 * p) + '</text>' : ''}</g>`
+    $('frameHint').textContent =
+      '2 × ' +
+      w +
+      ' mm + 2 × ' +
+      fmt(h - 2 * p) +
+      ' mm · ' +
+      t('4 plates, 12 pins and 12 collars.', '4 plaka, 12 pim ve 12 bilezik.')
+  }
+  $('frameForm').oninput = draw
+  $('frameForm').onsubmit = (e) => {
+    e.preventDefault()
+    if (!kit) return
+    $('dialog').close()
+    edit((p) => {
+      p.idx = p.items.length
+      p.items.push(...kit)
+    }, true)
+    hidePanels()
+  }
+  draw()
+}
+
 function projectMenu() {
   modal(
     t('Project', 'Proje'),
@@ -396,7 +469,7 @@ function projectMenu() {
       option(
         'frame',
         'boxes',
-        t('Add a 400 × 300 mm frame kit', '400 × 300 mm çerçeve seti ekle'),
+        t('Frame builder', 'Çerçeve tasarımı'),
         t(
           '2 long rails, 2 inner rails, 4 L plates, pins and collars',
           '2 uzun profil, 2 iç profil, 4 L plaka, pimler ve bilezikler',
@@ -501,22 +574,9 @@ async function action(name) {
   if (name === 'load') return $('import').click()
   if (name === 'save') return download('ExtrudeKit.json', JSON.stringify(parseProject(current()), null, 2))
   if (name === 'frame') {
-    if (current().items.length > 95) throw Error('100')
-    return edit((p) => {
-      p.idx = p.items.length
-      for (const [id, n, L] of [
-        ['2020', 2, 400],
-        ['2020', 2, 260],
-        ['L-6', 4],
-        ['stud-6', 12],
-        ['lock-6', 12],
-      ]) {
-        const s = make(id, active() && !plan(active()).error ? active() : undefined)
-        s.qty = n
-        if (L) s.length = L
-        p.items.push(s)
-      }
-    }, true)
+    if (current().items.length > 95)
+      return toast(t('Not enough room for this kit', 'Bu set için yeterli boş satır yok'))
+    return frameDialog()
   }
   if (name === 'duplicate') {
     if (current().items.length < 100)

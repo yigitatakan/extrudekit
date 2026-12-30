@@ -45,3 +45,13 @@ test('project plates include all quantities', () => {
   for (const [, b] of sheets) count += strFromU8(unzipSync(b)['3D/3dmodel.model']).match(/<item /g).length
   assert.equal(count, 12)
 })
+import { frame } from '../src/project.js'
+test('three compatible frame series and assembly dimensions', () => {
+  for (const p of [20, 30, 40]) {
+    const items = frame(400, 300, p)
+    assert.equal(items[1].length + 2 * p, 300)
+    assert.ok(items.every((s) => s.slot === items[0].slot))
+    assert.equal(items[2].qty * 3, items[3].qty)
+  }
+  assert.throws(() => frame(45, 70, 20))
+})

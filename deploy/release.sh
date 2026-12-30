@@ -22,7 +22,7 @@ rm release/dist/ExtrudeKit-*.html
 cp deploy/extrudekit.service release/
 if [[ "${DRY_RUN:-0}" == 1 ]]; then du -sh release; exit 0; fi
 DEST="/opt/extrudekit/releases/$REV"
-tar -C release -czf - . | "${SSH[@]}" "$DEPLOY_HOST" "set -eu; sudo -n mkdir -p /opt/extrudekit/releases; sudo -n mkdir '$DEST'; sudo -n tar --no-same-owner -xzf - -C '$DEST'"
+COPYFILE_DISABLE=1 tar -C release -czf - . | "${SSH[@]}" "$DEPLOY_HOST" "set -eu; sudo -n mkdir -p /opt/extrudekit/releases; sudo -n mkdir '$DEST'; sudo -n tar --no-same-owner -xzf - -C '$DEST'"
 "${SSH[@]}" "$DEPLOY_HOST" "sudo -n bash -s -- '$DEST'" <<'REMOTE'
 set -euo pipefail
 dest=$1

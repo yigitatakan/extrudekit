@@ -6,7 +6,7 @@ ExtrudeKit generates **3D-printable T-slot profiles and connectors** in the brow
 
 ## Try a complete project
 
-Open **Project → Add a 400 × 300 mm frame kit**. This adds two 400 mm rails, two 260 mm rails, four L plates, twelve T-head pins and twelve collars. **Export → 3MF · Project plates with quantities** packs the parts across numbered plates. Check the BOM before printing. Each design's printer dimensions and edge margin must match for project packing. The batch STL bundle contains one set per line, with repeat counts in the folder names.
+Open **Project → Frame builder**, then add the default 400 × 300 mm kit. This adds two 400 mm rails, two 260 mm rails, four L plates, twelve T-head pins and twelve collars. **Export → 3MF · Project plates with quantities** packs the parts across numbered plates. Check the BOM before printing. Printer dimensions and edge margin are shared across the project. The frame builder supports 2020, 3030 and 4040 sections. The batch STL bundle contains one set per line, with repeat counts in the folder names.
 
 1. Print a fit test using the intended filament and orientation. Slide the T-heads into the 6 mm slots from the ends before closing the frame.
 2. Assemble the two long rails. The plugs extend the print length but seat inside the next segment. Place the 260 mm rails between the long rails to obtain the 300 mm outer height.

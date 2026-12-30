@@ -248,3 +248,23 @@ export function plates(project) {
   sheets.forEach((plate, i) => (entries['Plate_' + (i + 1) + '.3mf'] = threeMF(plate)))
   return zipSync(entries, { level: 0 })
 }
+
+// Two full-width rails enclose two inner rails. Each corner plate takes three pins.
+export function frame(width, height, pitch, prior = initial) {
+  const slot = { 20: 6, 30: 8, 40: 10 }[pitch]
+  if (!slot || ![width, height].every((v) => Number.isFinite(v) && v >= pitch * 4 && v <= 5000))
+    throw Error('Frame dimensions')
+  return [
+    [String(pitch) + pitch, 2, width],
+    [String(pitch) + pitch, 2, height - 2 * pitch],
+    ['L-' + slot, 4],
+    ['stud-' + slot, 12],
+    ['lock-' + slot, 12],
+  ].map(([id, n, length]) => {
+    const part = make(id, prior)
+    part.qty = n
+    if (length) part.length = length
+    else part.gap = 0.2
+    return validate(part)
+  })
+}

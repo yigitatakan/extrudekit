@@ -211,7 +211,7 @@ export function viewer() {
         right = cx + (a.w * scale) / 2,
         top = cy - (a.h * scale) / 2,
         btm = cy + (a.h * scale) / 2
-      svg += `<g transform="translate(${cx} ${cy}) scale(${scale})">${diagram(s, a, '#414e66')}</g>`
+      svg += `<g transform="translate(${cx} ${cy}) scale(${scale} ${-scale})">${diagram(s, a, '#414e66')}</g>`
       if (show)
         svg +=
           dimension([left, top], [right, top], -30, a.w + ' mm', 'profile') +

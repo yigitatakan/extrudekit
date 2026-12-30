@@ -39,7 +39,7 @@ export function editor(tr) {
  <div id="libraryList"></div></aside>
  <div class="center">
  <div id="viewer"><div id="stage"></div>
- <div id="empty">${icon('box')}<h2>${t('Your workspace is empty', 'Çalışma alanın boş')}</h2><p>${t('Add your first profile or a connector from the library.', 'Kütüphaneden ilk profilini veya bağlantı parçasını ekle.')}</p><button class="primary" data-action="library">${icon('plus')}${t('Add a part', 'Parça ekle')}</button><button class="flat" data-action="load">${t('Open project file', 'Proje dosyası aç')}</button></div>
+ <div id="empty">${icon('box')}<h2>${t('Your workspace is empty', 'Çalışma alanın boş')}</h2><p>${t('Add your first profile or a connector from the library.', 'Kütüphaneden ilk profilini veya bağlantı parçasını ekle.')}</p><button class="primary" data-action="library">${icon('plus')}${t('Add a part', 'Parça ekle')}</button><button class="flat" data-action="frame">${icon('boxes')}${t('Build a frame', 'Çerçeve tasarla')}</button><button class="flat" data-action="load">${t('Open project file', 'Proje dosyası aç')}</button></div>
  <div id="viewerControls" hidden>
  <div class="toolbar"><div class="tools" id="tabs"><button data-tab="model">${icon('box')}${t('3D', '3B')}</button><button data-tab="joint">${t('Joint', 'Birleşim')}</button><button data-tab="section">${t('Section', 'Kesit')}</button></div>
  <div class="tools">${tool('measure', 'ruler', t('Dimensions', 'Ölçüler'))}${tool('expand', 'maximize', t('Expand', 'Genişlet'))}</div></div>
@@ -116,7 +116,7 @@ export function settings(s, tr) {
        )
  }
  </section>
- <section><h3>${icon('printer')}${t('Build volume', 'Baskı alanı')}</h3>
+ <section><h3>${icon('printer')}${t('Project build volume', 'Proje baskı alanı')}</h3>
  ${select(
    'preset',
    t('Printer', 'Yazıcı'),
