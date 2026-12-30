@@ -1,0 +1,24 @@
+services:
+  extrudekit:
+    build:
+      context: .
+      args:
+        PUBLIC_URL: ${PUBLIC_URL:-}
+    environment:
+      PUBLIC_URL: ${PUBLIC_URL:-}
+      BILLING_MODE: ${BILLING_MODE:-off}
+      POLAR_SERVER: ${POLAR_SERVER:-sandbox}
+      POLAR_CHECKOUT_URL: ${POLAR_CHECKOUT_URL:-}
+      POLAR_PORTAL_URL: ${POLAR_PORTAL_URL:-}
+      POLAR_ORGANIZATION_ID: ${POLAR_ORGANIZATION_ID:-}
+      POLAR_LICENSE_BENEFIT_ID: ${POLAR_LICENSE_BENEFIT_ID:-}
+    ports:
+      - "127.0.0.1:${PORT:-3460}:3460"
+    read_only: true
+    cap_drop: [ALL]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD","node","-e","fetch('http://127.0.0.1:3460/api/health').then(r=>process.exit(r.ok?0:1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3

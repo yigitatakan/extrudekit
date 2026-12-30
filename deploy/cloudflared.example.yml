@@ -1,0 +1,5 @@
+# Insert before the first matching wildcard or catch-all rule in your existing tunnel.
+ingress:
+  - hostname: profiles.example.org
+    service: http://127.0.0.1:3460
+  - service: http_status:404
